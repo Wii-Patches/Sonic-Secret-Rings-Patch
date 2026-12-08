@@ -309,9 +309,17 @@ s32 pad_remote(u8 *k, s32 n, u32 chan, struct state *st)
     if (n <= 0)
         return n;
     thrust(st, chan, v.thrust, &v);
+    /* The game spots a thrust as a one-sample peak in its history of samples (rising into the
+     * sample, falling after it).  A real remote hands over 2-4 samples a frame, so the spike goes
+     * on the newest one only (k[0]): written into all of them it is a flat plateau, which the
+     * game never reads as a thrust.  The older samples get the plain tilt. */
     accel(&v, st->tick, &ax, &ay, &az);
     for (i = 0; i < n; i++) {
         u8 *s = k + i * KPAD_SIZE;
+        if (i == 1 && v.thrust) {
+            v.thrust = 0;
+            accel(&v, st->tick, &ax, &ay, &az);
+        }
         *(u32 *)(s + K_HOLD) |= v.btn;
         ((float *)(s + K_ACC))[0] = ax;
         ((float *)(s + K_ACC))[1] = ay;
