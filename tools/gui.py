@@ -19,6 +19,7 @@ if HERE not in sys.path:
 import disc
 import features
 import patcher
+import preflight
 from dol import Dol
 from regions import ALL_REGIONS
 
@@ -183,6 +184,13 @@ class SecretRingsPatcherApp(BASE):
     def _load_file(self, path):
         self.file_path = path
         ext = os.path.splitext(path)[1].lower()
+        try:
+            preflight.check_type(path)
+        except RuntimeError as e:
+            self.drop_lbl.config(text=f"Unsupported file type:\n{os.path.basename(path)}", fg="#990000")
+            self.patch_btn.config(state=tk.DISABLED)
+            messagebox.showerror("Unsupported file", str(e))
+            return
 
         if ext in (".wbfs", ".iso"):
             self.is_disc = True
