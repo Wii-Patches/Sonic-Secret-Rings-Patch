@@ -17,6 +17,7 @@ if HERE not in sys.path:
 
 import features
 import patcher
+import preflight
 from dol import Dol
 from regions import ALL_REGIONS
 
@@ -52,6 +53,7 @@ def read_disc_id(fst):
 def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
     """Patch `image_path` in place or to `dest`."""
     try:
+        preflight.check_type(image_path)
         wit = find_wit()
         if wit is None:
             raise RuntimeError("wit (Wiimms ISO Tool) not found: not bundled with this build and not on PATH")
@@ -60,6 +62,7 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
 
         with tempfile.TemporaryDirectory(prefix="secret_rings_patch_") as tmp:
             fst = os.path.join(tmp, "fst")
+            preflight.check_space(image_path, tmp, out=dest, staged=False)
             log("extracting %s..." % os.path.basename(image_path))
             r = subprocess.run(
                 [wit, "extract", image_path, "--dest", fst, "--psel", "data", "--overwrite", "-q"],
@@ -67,6 +70,12 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
                 text=True,
             )
             if r.returncode:
+                if "No space left" in (r.stderr or ""):  # an .iso does not say how much is in it
+                    raise RuntimeError(
+                        "Not enough free space for the temporary files.\n\nThe drive with %s filled up while the disc "
+                        "was being extracted. Your disc image has not been changed. Free up some space there, then try "
+                        "again." % os.path.dirname(tmp)
+                    )
                 raise RuntimeError("extract failed:\n" + (r.stderr or r.stdout))
 
             got = read_disc_id(fst)
@@ -121,6 +130,7 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
             patcher.patch(dol, region, todo)
             dol.save(dol_path)
 
+            preflight.check_space(image_path, tmp, fst, out=dest, staged=False)
             out_dest = dest or image_path
             backup = image_path + ".bak"
             if not dest and not os.path.exists(backup):
