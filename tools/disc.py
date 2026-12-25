@@ -59,6 +59,7 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
         fmt = "--iso" if (dest or image_path).lower().endswith(".iso") else "--wbfs"
 
         with tempfile.TemporaryDirectory(prefix="secret_rings_patch_") as tmp:
+            tmp = os.path.realpath(tmp)  # no 8.3 short names for wit
             fst = os.path.join(tmp, "fst")
             log("extracting %s..." % os.path.basename(image_path))
             r = subprocess.run(
@@ -67,7 +68,9 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
                 text=True,
             )
             if r.returncode:
-                raise RuntimeError("extract failed:\n" + (r.stderr or r.stdout))
+                raise RuntimeError(
+                    "extract failed:\n" + ((r.stderr or r.stdout).strip() or "wit exit code %d" % r.returncode)
+                )
 
             got = read_disc_id(fst)
             if not got:
@@ -130,7 +133,9 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
             log("rebuilding disc image to %s..." % os.path.basename(out_dest))
             reb = subprocess.run([wit, "copy", fst, out_dest, fmt, "--overwrite", "-q"], capture_output=True, text=True)
             if reb.returncode:
-                raise RuntimeError("rebuild failed:\n" + (reb.stderr or reb.stdout))
+                raise RuntimeError(
+                    "rebuild failed:\n" + ((reb.stderr or reb.stdout).strip() or "wit exit code %d" % reb.returncode)
+                )
 
             log("done!")
             done(True, "Successfully patched")
