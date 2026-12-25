@@ -21,6 +21,10 @@ from dol import Dol
 from regions import ALL_REGIONS
 
 
+# Windows can still hold a file in the temporary folder; failing to delete it must not fail the patch.
+CLEANUP = {"ignore_cleanup_errors": True} if sys.version_info >= (3, 10) else {}
+
+
 def find_wit():
     """Locate wiimms ISO Tool (wit). Bundled binary wins over PATH."""
     name = "wit.exe" if os.name == "nt" else "wit"
@@ -58,7 +62,7 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
 
         fmt = "--iso" if (dest or image_path).lower().endswith(".iso") else "--wbfs"
 
-        with tempfile.TemporaryDirectory(prefix="secret_rings_patch_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="secret_rings_patch_", **CLEANUP) as tmp:
             tmp = os.path.realpath(tmp)  # no 8.3 short names for wit
             fst = os.path.join(tmp, "fst")
             log("extracting %s..." % os.path.basename(image_path))
