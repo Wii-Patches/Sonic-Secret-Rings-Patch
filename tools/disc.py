@@ -78,7 +78,11 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
 
             got = read_disc_id(fst)
             if not got:
-                raise RuntimeError("could not read sys/boot.bin from the extracted disc")
+                found = sorted(os.listdir(fst))[:8] if os.path.isdir(fst) else []
+                raise RuntimeError(
+                    "could not read sys/boot.bin from the extracted disc (extracted: %s; wit: %s)"
+                    % (", ".join(found) or "nothing", (r.stderr or r.stdout).strip()[-200:] or "no message")
+                )
             disc_id, disc_ver = got
             disc_id = next((k for k, v in ALL_REGIONS.items() if disc_id in (k, v.get("id6"))), disc_id)
             if disc_id not in ALL_REGIONS:
