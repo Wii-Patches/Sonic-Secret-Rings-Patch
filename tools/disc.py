@@ -22,6 +22,10 @@ from dol import Dol
 from regions import ALL_REGIONS
 
 
+# Windows can still hold a file in the temporary folder; failing to delete it must not fail the patch.
+CLEANUP = {"ignore_cleanup_errors": True} if sys.version_info >= (3, 10) else {}
+
+
 def find_wit():
     """Locate wiimms ISO Tool (wit). Bundled binary wins over PATH."""
     name = "wit.exe" if os.name == "nt" else "wit"
@@ -60,7 +64,8 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
 
         fmt = "--iso" if (dest or image_path).lower().endswith(".iso") else "--wbfs"
 
-        with tempfile.TemporaryDirectory(prefix="secret_rings_patch_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="secret_rings_patch_", **CLEANUP) as tmp:
+            tmp = os.path.realpath(tmp)  # no 8.3 short names for wit
             fst = os.path.join(tmp, "fst")
             preflight.check_space(image_path, tmp, out=dest, staged=False)
             log("extracting %s..." % os.path.basename(image_path))
@@ -76,11 +81,17 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
                         "was being extracted. Your disc image has not been changed. Free up some space there, then try "
                         "again." % os.path.dirname(tmp)
                     )
-                raise RuntimeError("extract failed:\n" + (r.stderr or r.stdout))
+                raise RuntimeError(
+                    "extract failed:\n" + ((r.stderr or r.stdout).strip() or "wit exit code %d" % r.returncode)
+                )
 
             got = read_disc_id(fst)
             if not got:
-                raise RuntimeError("could not read sys/boot.bin from the extracted disc")
+                found = sorted(os.listdir(fst))[:8] if os.path.isdir(fst) else []
+                raise RuntimeError(
+                    "could not read sys/boot.bin from the extracted disc (extracted: %s; wit: %s)"
+                    % (", ".join(found) or "nothing", (r.stderr or r.stdout).strip()[-200:] or "no message")
+                )
             disc_id, disc_ver = got
             disc_id = next((k for k, v in ALL_REGIONS.items() if disc_id in (k, v.get("id6"))), disc_id)
             if disc_id not in ALL_REGIONS:
@@ -140,7 +151,9 @@ def run_patch(image_path, log, done, which=("cc", "gc"), ios=None, dest=None):
             log("rebuilding disc image to %s..." % os.path.basename(out_dest))
             reb = subprocess.run([wit, "copy", fst, out_dest, fmt, "--overwrite", "-q"], capture_output=True, text=True)
             if reb.returncode:
-                raise RuntimeError("rebuild failed:\n" + (reb.stderr or reb.stdout))
+                raise RuntimeError(
+                    "rebuild failed:\n" + ((reb.stderr or reb.stdout).strip() or "wit exit code %d" % reb.returncode)
+                )
 
             log("done!")
             done(True, "Successfully patched")
