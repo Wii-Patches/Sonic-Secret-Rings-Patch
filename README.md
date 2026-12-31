@@ -95,7 +95,7 @@ python3 tools/build_codes.py
 
 MIT License. See [LICENSE](LICENSE) for details.
 
-Copyright (c) 2026 quatric
+Copyright (c) 2026-2027 quatric
 
 
 ---
